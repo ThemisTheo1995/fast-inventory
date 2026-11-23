@@ -97,7 +97,7 @@ async def onboard(
         samesite="lax",
     )
 
-    return RegisterResponse(workspace_id=result.workspace_id, is_whitelisted=result.is_whitelisted)
+    return OnboardResponse(workspace_id=result.workspace_id, is_whitelisted=result.is_whitelisted)
 
 
 @router.post("/login", response_model=LoginResponse, status_code=status.HTTP_200_OK)

@@ -5,6 +5,7 @@ import jwt
 from fastapi import Cookie, Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from erp.api.auth.exceptions import CredentialsExceptionError, UserNotWhitelistedError
 from erp.api.auth.models import User
@@ -59,11 +60,15 @@ async def get_current_workspace_user(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> WorkspaceUser:
 
-    query = select(WorkspaceUser).where(
-        WorkspaceUser.user_id == current_user.id,
-        WorkspaceUser.workspace_id == workspace_id,
-        WorkspaceUser.status == InvitationStatusEnum.ACTIVE,
-        WorkspaceUser.is_deleted.is_(False),
+    query = (
+        select(WorkspaceUser)
+        .options(selectinload(WorkspaceUser.permissions))
+        .where(
+            WorkspaceUser.user_id == current_user.id,
+            WorkspaceUser.workspace_id == workspace_id,
+            WorkspaceUser.status == InvitationStatusEnum.ACTIVE,
+            WorkspaceUser.is_deleted.is_(False),
+        )
     )
 
     result = await db.execute(query)

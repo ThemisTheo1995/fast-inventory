@@ -1,15 +1,52 @@
 import unicodedata
+from typing import Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
 
-from erp.api.workspace_user.enums import WorkspaceRoleEnum
-from erp.api.workspace_user.exceptions import InvalidNameError, NameTooLongError, NameTooShortError
+from erp.api.workspace_user.enums import (
+    InvitationStatusEnum,
+    WorkspaceModuleEnum,
+    WorkspacePermissionEnum,
+    WorkspaceRoleEnum,
+)
+from erp.api.workspace_user.exceptions import (
+    InvalidNameError,
+    NameTooLongError,
+    NameTooShortError,
+)
+
+
+class WorkspaceUserPermissionSchema(BaseModel):
+    module: WorkspaceModuleEnum
+    permission: WorkspacePermissionEnum
 
 
 class WorkspaceUserInviteRequest(BaseModel):
     email: EmailStr
-    role: str
+    role: WorkspaceRoleEnum
+    permissions: list[WorkspaceUserPermissionSchema] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_permissions(self) -> Self:
+        modules = [permission.module for permission in self.permissions]
+
+        if len(modules) != len(set(modules)):
+            msg = "A module can only have one permission."
+            raise ValueError(msg)
+
+        if self.role != WorkspaceRoleEnum.MIXED and self.permissions:
+            msg = "Module permissions are only supported for MIXED members."
+            raise ValueError(msg)
+
+        return self
 
 
 class WorkspaceUserUpdateRequest(BaseModel):
@@ -17,7 +54,26 @@ class WorkspaceUserUpdateRequest(BaseModel):
 
     is_deleted: bool | None = None
     role: WorkspaceRoleEnum | None = None
-    status: str | None = None
+    status: InvitationStatusEnum | None = None
+    permissions: list[WorkspaceUserPermissionSchema] | None = None
+
+    @model_validator(mode="after")
+    def validate_permissions(self) -> Self:
+        if self.role == WorkspaceRoleEnum.MIXED and self.permissions is None:
+            msg = "Permissions must be provided when changing a member to MIXED."
+            raise ValueError(msg)
+
+        modules = [permission.module for permission in (self.permissions or [])]
+
+        if len(modules) != len(set(modules)):
+            msg = "A module can only have one permission."
+            raise ValueError(msg)
+
+        if self.role is not None and self.role != WorkspaceRoleEnum.MIXED and self.permissions:
+            msg = "Module permissions are only supported for MIXED members."
+            raise ValueError(msg)
+
+        return self
 
 
 class WorkspaceUserResponse(BaseModel):
@@ -25,7 +81,8 @@ class WorkspaceUserResponse(BaseModel):
     name: str | None = None
     email: EmailStr
     role: WorkspaceRoleEnum
-    status: str
+    status: InvitationStatusEnum
+    permissions: list[WorkspaceUserPermissionSchema] = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)
 
