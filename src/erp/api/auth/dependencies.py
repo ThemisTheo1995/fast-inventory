@@ -59,10 +59,12 @@ async def get_current_workspace_user(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> WorkspaceUser:
-
     query = (
         select(WorkspaceUser)
-        .options(selectinload(WorkspaceUser.permissions))
+        .options(
+            selectinload(WorkspaceUser.user),
+            selectinload(WorkspaceUser.permissions),
+        )
         .where(
             WorkspaceUser.user_id == current_user.id,
             WorkspaceUser.workspace_id == workspace_id,

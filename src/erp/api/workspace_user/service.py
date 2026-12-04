@@ -1,3 +1,4 @@
+
 from uuid import UUID
 
 from fastapi import BackgroundTasks
@@ -12,7 +13,10 @@ from erp.api.workspace_user.enums import (
     InvitationStatusEnum,
     WorkspaceRoleEnum,
 )
-from erp.api.workspace_user.exceptions import WorkspaceUserAlreadyInWorkspaceError, WorkspaceUserNotFoundError
+from erp.api.workspace_user.exceptions import (
+    WorkspaceUserAlreadyInWorkspaceError,
+    WorkspaceUserNotFoundError,
+)
 from erp.api.workspace_user.models import WorkspaceUser, WorkspaceUserPermission
 from erp.api.workspace_user.schemas import (
     UserUpdateRequest,
@@ -65,11 +69,16 @@ class WorkspaceUserService:
         return workspace_user
 
     @staticmethod
-    def _replace_permissions(
+    async def _replace_permissions(
+        db: AsyncSession,
         target: WorkspaceUser,
         permissions: list[WorkspaceUserPermissionSchema],
     ) -> None:
         """Replace the complete module permission configuration."""
+        target.permissions.clear()
+
+        await db.flush()
+
         target.permissions = [
             WorkspaceUserPermission(
                 module=permission.module,
@@ -88,7 +97,11 @@ class WorkspaceUserService:
         workspace_user: WorkspaceUser,
         user: User,
     ) -> WorkspaceUserResponse:
-        full_name = f"{user.first_name} {user.last_name}".strip() if user.first_name else None
+        full_name = (
+            f"{user.first_name} {user.last_name}".strip()
+            if user.first_name
+            else None
+        )
 
         return WorkspaceUserResponse(
             id=workspace_user.id,
@@ -123,7 +136,10 @@ class WorkspaceUserService:
 
         result = await self.db.execute(stmt)
 
-        return [self._build_response(workspace_user, user) for workspace_user, user in result.all()]
+        return [
+            self._build_response(workspace_user, user)
+            for workspace_user, user in result.all()
+        ]
 
     async def get_workspace_user(
         self,
@@ -166,7 +182,10 @@ class WorkspaceUserService:
         # 1. Fetch Workspace and Inviter Details for Email Context
         workspace = await self.db.get(Workspace, actor.workspace_id)
         inviter_user = await self.db.get(User, actor.user_id)
-        inviter_name = f"{inviter_user.first_name} {inviter_user.last_name}".strip() or "An administrator"
+        inviter_name = (
+            f"{inviter_user.first_name} {inviter_user.last_name}".strip()
+            or "An administrator"
+        )
 
         # 2. Check / Create User
         is_existing_user = True
@@ -175,7 +194,13 @@ class WorkspaceUserService:
         user = user_result.scalar_one_or_none()
 
         if not user:
-            user = User(email=email, hashed_password="", first_name="", last_name="", is_deleted=False)
+            user = User(
+                email=email,
+                hashed_password="",
+                first_name="",
+                last_name="",
+                is_deleted=False,
+            )
             self.db.add(user)
             await self.db.flush()
             is_existing_user = False
@@ -192,17 +217,23 @@ class WorkspaceUserService:
         ws_user_result = await self.db.execute(ws_user_stmt)
         workspace_user = ws_user_result.scalar_one_or_none()
 
-        workspace_user_status = InvitationStatusEnum.ACTIVE if is_existing_user else InvitationStatusEnum.PENDING
-
         if workspace_user:
             if not workspace_user.is_deleted:
                 raise WorkspaceUserAlreadyInWorkspaceError()
 
+            # Reactivate the existing membership without changing its status.
+            # In particular, a previously pending invitation must remain pending.
             workspace_user.is_deleted = False
             workspace_user.role = data.role.value
-            workspace_user.status = workspace_user_status
             target_ws_user = workspace_user
         else:
+            # Only determine the initial status when creating a new membership.
+            workspace_user_status = (
+                InvitationStatusEnum.ACTIVE
+                if is_existing_user
+                else InvitationStatusEnum.PENDING
+            )
+
             target_ws_user = WorkspaceUser(
                 workspace_id=actor.workspace_id,
                 user_id=user.id,
@@ -213,7 +244,7 @@ class WorkspaceUserService:
             self.db.add(target_ws_user)
 
         if data.role == WorkspaceRoleEnum.MIXED:
-            self._replace_permissions(target_ws_user, data.permissions)
+            await self._replace_permissions(self.db, target_ws_user, data.permissions)
         else:
             self._clear_permissions(target_ws_user)
 
@@ -235,19 +266,26 @@ class WorkspaceUserService:
             settings = get_settings()
 
             # 4. Generate Action URL
-            action_url = f"{settings.DOMAIN_URL}/auth/onboard?email={user.email}"
+            action_url = (
+                f"{settings.DOMAIN_URL}/auth/onboard?email={user.email}"
+            )
 
             # 5. Build and Send Email
             invite_message = build_invite_email(
                 recipient=user.email,
-                workspace_name=workspace.name if workspace else "an Aegis workspace",
+                workspace_name=(
+                    workspace.name if workspace else "an Aegis workspace"
+                ),
                 inviter_name=inviter_name,
                 action_url=action_url,
             )
             email_provider = get_email_provider()
 
             # Queue email task
-            background_tasks.add_task(email_provider.send_email, invite_message)
+            background_tasks.add_task(
+                email_provider.send_email,
+                invite_message,
+            )
 
         return self._build_response(target_ws_user, user)
 
@@ -266,8 +304,8 @@ class WorkspaceUserService:
 
         guard_rank_immunity(actor.role, target.role)
 
-        update_data = data.model_dump(exclude_unset=True)
-        permissions = update_data.pop("permissions", None)
+        permissions = data.permissions
+        update_data = data.model_dump(exclude_unset=True, exclude={"permissions"})
 
         if update_data.get("is_deleted") is True:
             guard_against_self_action(
@@ -295,7 +333,7 @@ class WorkspaceUserService:
         if effective_role != WorkspaceRoleEnum.MIXED:
             self._clear_permissions(target)
         elif permissions is not None:
-            self._replace_permissions(target, permissions)
+            await self._replace_permissions(self.db, target, permissions)
 
         updated_workspace_user_id = target.id
 
@@ -315,7 +353,11 @@ class WorkspaceUserService:
 
         return self._build_response(updated_target, user)
 
-    async def update_user(self, user: User, data: UserUpdateRequest) -> User:
+    async def update_user(
+        self,
+        user: User,
+        data: UserUpdateRequest,
+    ) -> User:
         update_data = data.model_dump(exclude_unset=True)
 
         for key, value in update_data.items():

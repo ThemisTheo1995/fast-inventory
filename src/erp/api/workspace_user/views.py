@@ -25,6 +25,15 @@ async def me(request: Request) -> dict:
     workspace_user = request.state.workspace_user
     current_user = workspace_user.user
 
+    permissions = [
+        {
+            "module": permission.module.value,
+            "permission": permission.permission.value,
+        }
+        for permission in workspace_user.permissions
+        if not permission.is_deleted
+    ]
+
     return {
         "id": current_user.id,
         "workspace_user_id": workspace_user.id,
@@ -34,6 +43,7 @@ async def me(request: Request) -> dict:
         "workspace_id": workspace_user.workspace_id,
         "role": workspace_user.role,
         "status": workspace_user.status,
+        "permissions": permissions,
     }
 
 
@@ -63,6 +73,11 @@ async def get_workspace_users(
 async def get_workspace_user(
     workspace_id: UUID, workspace_user_id: UUID, db: Annotated[AsyncSession, Depends(get_db)]
 ) -> WorkspaceUserResponse:
+
+    print(await WorkspaceUserService(db).get_workspace_user(
+        workspace_id=workspace_id,
+        workspace_user_id=workspace_user_id,
+    ))
 
     return await WorkspaceUserService(db).get_workspace_user(
         workspace_id=workspace_id,
