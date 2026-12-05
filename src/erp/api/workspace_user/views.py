@@ -74,10 +74,12 @@ async def get_workspace_user(
     workspace_id: UUID, workspace_user_id: UUID, db: Annotated[AsyncSession, Depends(get_db)]
 ) -> WorkspaceUserResponse:
 
-    print(await WorkspaceUserService(db).get_workspace_user(
-        workspace_id=workspace_id,
-        workspace_user_id=workspace_user_id,
-    ))
+    print(
+        await WorkspaceUserService(db).get_workspace_user(
+            workspace_id=workspace_id,
+            workspace_user_id=workspace_user_id,
+        )
+    )
 
     return await WorkspaceUserService(db).get_workspace_user(
         workspace_id=workspace_id,

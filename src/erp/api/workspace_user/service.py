@@ -1,4 +1,3 @@
-
 from uuid import UUID
 
 from fastapi import BackgroundTasks
@@ -97,11 +96,7 @@ class WorkspaceUserService:
         workspace_user: WorkspaceUser,
         user: User,
     ) -> WorkspaceUserResponse:
-        full_name = (
-            f"{user.first_name} {user.last_name}".strip()
-            if user.first_name
-            else None
-        )
+        full_name = f"{user.first_name} {user.last_name}".strip() if user.first_name else None
 
         return WorkspaceUserResponse(
             id=workspace_user.id,
@@ -136,10 +131,7 @@ class WorkspaceUserService:
 
         result = await self.db.execute(stmt)
 
-        return [
-            self._build_response(workspace_user, user)
-            for workspace_user, user in result.all()
-        ]
+        return [self._build_response(workspace_user, user) for workspace_user, user in result.all()]
 
     async def get_workspace_user(
         self,
@@ -182,10 +174,7 @@ class WorkspaceUserService:
         # 1. Fetch Workspace and Inviter Details for Email Context
         workspace = await self.db.get(Workspace, actor.workspace_id)
         inviter_user = await self.db.get(User, actor.user_id)
-        inviter_name = (
-            f"{inviter_user.first_name} {inviter_user.last_name}".strip()
-            or "An administrator"
-        )
+        inviter_name = f"{inviter_user.first_name} {inviter_user.last_name}".strip() or "An administrator"
 
         # 2. Check / Create User
         is_existing_user = True
@@ -228,11 +217,7 @@ class WorkspaceUserService:
             target_ws_user = workspace_user
         else:
             # Only determine the initial status when creating a new membership.
-            workspace_user_status = (
-                InvitationStatusEnum.ACTIVE
-                if is_existing_user
-                else InvitationStatusEnum.PENDING
-            )
+            workspace_user_status = InvitationStatusEnum.ACTIVE if is_existing_user else InvitationStatusEnum.PENDING
 
             target_ws_user = WorkspaceUser(
                 workspace_id=actor.workspace_id,
@@ -266,16 +251,12 @@ class WorkspaceUserService:
             settings = get_settings()
 
             # 4. Generate Action URL
-            action_url = (
-                f"{settings.DOMAIN_URL}/auth/onboard?email={user.email}"
-            )
+            action_url = f"{settings.DOMAIN_URL}/auth/onboard?email={user.email}"
 
             # 5. Build and Send Email
             invite_message = build_invite_email(
                 recipient=user.email,
-                workspace_name=(
-                    workspace.name if workspace else "an Aegis workspace"
-                ),
+                workspace_name=(workspace.name if workspace else "an Aegis workspace"),
                 inviter_name=inviter_name,
                 action_url=action_url,
             )
