@@ -4,6 +4,9 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from erp.api.auth.permissions import (
+    require_member_management,
+)
 from erp.api.workspace_user.schemas import (
     UserResponse,
     UserUpdateRequest,
@@ -22,6 +25,15 @@ async def me(request: Request) -> dict:
     workspace_user = request.state.workspace_user
     current_user = workspace_user.user
 
+    permissions = [
+        {
+            "module": permission.module.value,
+            "permission": permission.permission.value,
+        }
+        for permission in workspace_user.permissions
+        if not permission.is_deleted
+    ]
+
     return {
         "id": current_user.id,
         "workspace_user_id": workspace_user.id,
@@ -31,6 +43,7 @@ async def me(request: Request) -> dict:
         "workspace_id": workspace_user.workspace_id,
         "role": workspace_user.role,
         "status": workspace_user.status,
+        "permissions": permissions,
     }
 
 
@@ -58,18 +71,33 @@ async def get_workspace_users(
 
 @router.get("/workspace-users/{workspace_user_id}", response_model=WorkspaceUserResponse)
 async def get_workspace_user(
-    workspace_user_id: UUID, db: Annotated[AsyncSession, Depends(get_db)]
+    workspace_id: UUID, workspace_user_id: UUID, db: Annotated[AsyncSession, Depends(get_db)]
 ) -> WorkspaceUserResponse:
-    service = WorkspaceUserService(db)
-    return await service.get_workspace_user(workspace_user_id)
+
+    print(
+        await WorkspaceUserService(db).get_workspace_user(
+            workspace_id=workspace_id,
+            workspace_user_id=workspace_user_id,
+        )
+    )
+
+    return await WorkspaceUserService(db).get_workspace_user(
+        workspace_id=workspace_id,
+        workspace_user_id=workspace_user_id,
+    )
 
 
-@router.post("/workspace-users/invite", response_model=WorkspaceUserResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/workspace-users/invite",
+    response_model=WorkspaceUserResponse,
+    status_code=status.HTTP_201_CREATED,
+)
 async def add_workspace_user(
     request: Request,
     data: WorkspaceUserInviteRequest,
     background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
+    _: Annotated[None, Depends(require_member_management)],
 ) -> WorkspaceUserResponse:
 
     workspace_user = request.state.workspace_user
@@ -89,7 +117,11 @@ async def update_workspace_user(
     workspace_user_id: UUID,
     data: WorkspaceUserUpdateRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
+    _: Annotated[None, Depends(require_member_management)],
 ) -> WorkspaceUserResponse:
+
     workspace_user = request.state.workspace_user
+
     service = WorkspaceUserService(db)
+
     return await service.update_workspace_user(data=data, target_id=workspace_user_id, actor=workspace_user)

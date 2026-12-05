@@ -232,7 +232,7 @@ async def test_service_get_workspace_user_not_found(db_session):
     service = WorkspaceUserService(db_session)
 
     with pytest.raises(WorkspaceUserNotFoundError):
-        await service.get_workspace_user(uuid.uuid4())
+        await service.get_workspace_user(uuid.uuid4(), uuid.uuid4())
 
 
 async def test_service_get_workspace_user_happy_path(db_session):
@@ -263,7 +263,7 @@ async def test_service_get_workspace_user_happy_path(db_session):
     db_session.add(ws_user)
     await db_session.flush()
 
-    result = await service.get_workspace_user(ws_user.id)
+    result = await service.get_workspace_user(workspace.id, ws_user.id)
 
     assert result.id == ws_user.id
     assert result.name == "Jane Doe"
@@ -363,7 +363,18 @@ async def test_invite_workspace_user_happy_path_existing_user_without_link(db_se
     data = WorkspaceUserInviteRequest(email="known@test.com", role=WorkspaceRoleEnum.READ_ONLY)
 
     response = await service.invite_workspace_user(data=data, actor=actor)
-    assert response.id == existing_user.id
+    workspace_user = await db_session.scalar(
+        select(WorkspaceUser).where(
+            WorkspaceUser.id == response.id,
+            WorkspaceUser.workspace_id == workspace.id,
+        )
+    )
+
+    assert workspace_user is not None
+    assert workspace_user.user_id == existing_user.id
+    assert response.email == existing_user.email
+    assert response.name == "Known User"
+    assert response.role == WorkspaceRoleEnum.READ_ONLY
     assert response.name == "Known User"
     assert response.email == "known@test.com"
     assert response.role == WorkspaceRoleEnum.READ_ONLY
@@ -707,7 +718,7 @@ async def test_remove_member_happy_path(db_session):
     db_session.add_all([actor, target])
     await db_session.flush()
 
-    update_data = WorkspaceUserUpdateRequest(status="revoked", is_deleted=True)
+    update_data = WorkspaceUserUpdateRequest(is_deleted=True)
     await service.update_workspace_user(data=update_data, target_id=target.id, actor=actor)
 
     await db_session.refresh(target)

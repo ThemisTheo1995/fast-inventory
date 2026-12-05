@@ -1,9 +1,6 @@
 # src/erp/model_registry.py
 
-# Import your declarative base
 from erp.api.base.models import Base
-
-# Import every model explicitly to register them with Base.metadata
 
 # AuditLog
 from erp.api.base.models import AuditLog
@@ -17,9 +14,11 @@ from erp.api.modules.bin.models import Bin
 
 # Workspace
 from erp.api.workspace.models import Workspace
-from erp.api.workspace_user.models import WorkspaceUser
 
-# WorkspaceUser Note
+# WorkspaceUser
+from erp.api.workspace_user.models import WorkspaceUser, WorkspaceUserPermission
+
+# WorkspaceUserNote
 from erp.api.workspace_user_note.models import WorkspaceUserNote
 
 # Pricing
@@ -54,6 +53,7 @@ __all__ = [
     "Bin",
     "Workspace",
     "WorkspaceUser",
+    "WorkspaceUserPermission",
     "WorkspaceUserNote",
     "PricingPlan",
     "PricingSubscription",
